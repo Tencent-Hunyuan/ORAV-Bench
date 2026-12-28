@@ -185,12 +185,27 @@ def separated(wins, ties, systems):
     return flagged
 
 
+def _connected(wins, ties):
+    """Strengths in separate comparison groups have no common scale."""
+    neighbors = wins + wins.T + ties
+    seen = {0}
+    pending = [0]
+    while pending:
+        for other in np.flatnonzero(neighbors[pending.pop()]):
+            if other not in seen:
+                seen.add(other)
+                pending.append(other)
+    return len(seen) == len(wins)
+
+
 def fit(rows, systems, policy, model):
     wins, ties, used = encode(rows, systems, policy)
     if not used:
         raise ValueError("No usable comparison outcomes; a ranking cannot be fitted")
     if any((wins[i].sum() + wins[:, i].sum() + ties[i].sum()) == 0 for i in range(len(systems))):
         raise ValueError("Every ranked system must have comparison evidence")
+    if not _connected(wins, ties):
+        raise ValueError("The usable comparison graph must be connected")
     flags = separated(wins, ties, systems)
     result = FITTERS[model](wins, ties)
     lam = np.array([result["log_strength"][i] for i in range(len(systems))])
@@ -225,8 +240,8 @@ def cluster_bootstrap(rows, systems, policy, model, replicates=2000, seed=0):
         wins, ties, used = encode(sample, systems, policy)
         if not used or (wins + wins.T + ties).sum() == 0:
             continue
-        if any((wins[i].sum() + wins[:, i].sum() + ties[i].sum()) == 0 for i in range(k)):
-            continue  # a system absent from a replicate has no identified strength
+        if not _connected(wins, ties):
+            continue  # Includes replicates with a missing system.
         try:
             lam = FITTERS[model](wins, ties)["log_strength"]
         except (FloatingPointError, np.linalg.LinAlgError):
