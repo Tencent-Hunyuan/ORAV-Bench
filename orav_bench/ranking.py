@@ -208,6 +208,18 @@ def fit(rows, systems, policy, model):
     }
 
 
+def _add_ranks(ranks, strengths):
+    """Share each occupied position equally between exactly tied systems."""
+    order = np.argsort(-strengths)
+    start = 0
+    while start < len(order):
+        end = start + 1
+        while end < len(order) and strengths[order[end]] == strengths[order[start]]:
+            end += 1
+        ranks[order[start:end], start:end] += 1.0 / (end - start)
+        start = end
+
+
 def cluster_bootstrap(rows, systems, policy, model, replicates=2000, seed=0):
     """Resample whole tasks: pairs inside a task share prompt, references and videos."""
     by_task = defaultdict(list)
@@ -235,8 +247,7 @@ def cluster_bootstrap(rows, systems, policy, model, replicates=2000, seed=0):
         if not np.all(np.isfinite(v)):
             continue
         draws[b] = v - v.mean()
-        for position, i in enumerate(np.argsort(-v)):
-            ranks[i][position] += 1
+        _add_ranks(ranks, v)
         ok += 1
     draws = draws[~np.isnan(draws).any(axis=1)]
     if not len(draws):
