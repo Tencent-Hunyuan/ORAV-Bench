@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import fcntl
 import json
 import math
 import mimetypes
@@ -16,7 +15,7 @@ import numpy as np
 import PIL
 from PIL import Image, ImageDraw, ImageFont
 
-from .io import digest, read_json, sha256_file, write_json
+from .io import cache_lock, digest, read_json, sha256_file, write_json
 from .protocol import PROMPTS, compact
 
 MIN_WINDOW_S = 0.02
@@ -377,8 +376,7 @@ def prepare_media(record, output, *, reference=False, budget=4000000):
         raise ValueError("Source media changed")
     home = Path(output) / "media" / digest([record["sha256"], reference, budget, "panels-v1"])
     home.mkdir(parents=True, exist_ok=True)
-    with (home / "lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with cache_lock(home):
         return _prepare_media(record, source, home, reference, budget)
 
 

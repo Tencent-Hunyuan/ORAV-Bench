@@ -7,9 +7,36 @@ import json
 import mimetypes
 import os
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 from PIL import Image
+
+
+@contextmanager
+def cache_lock(directory):
+    """Serialize writers for one cache entry, releasing the lock on close."""
+    with (Path(directory) / "lock").open("a+b") as lock:
+        if os.name == "nt":
+            import errno
+            import msvcrt
+            import time
+
+            # Windows locks a range from the current position, even past EOF.
+            lock.seek(0)
+            while True:
+                try:
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError as exc:
+                    if exc.errno != errno.EACCES:
+                        raise
+                    time.sleep(0.05)
+        else:
+            import fcntl
+
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
 
 
 def read_json(path):

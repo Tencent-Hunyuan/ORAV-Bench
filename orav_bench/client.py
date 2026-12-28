@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import base64
-import fcntl
 import json
 import os
 import threading
@@ -13,7 +12,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
-from .io import digest, read_json, sha256_file, write_json
+from .io import cache_lock, digest, read_json, sha256_file, write_json
 from .protocol import compact
 
 
@@ -249,8 +248,7 @@ class Client:
         identity = digest(public)
         home = self.output / "requests" / identity
         home.mkdir(parents=True, exist_ok=True)
-        with (home / "lock").open("a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+        with cache_lock(home):
             result_path = home / "result.json"
             if result_path.exists():
                 result = read_json(result_path)
